@@ -1,0 +1,20 @@
+configuration:
+  username:
+    name: Username for Protect
+    description: The username that UniFi Protect logs in with.
+  password:
+    name: Password for Protect
+    description: >-
+      Make up a new password of at least 8 characters. Allowed are letters,
+      digits and !$()*+.;<=>[]^_-{}@#&
+  cameras:
+    name: Cameras
+    description: >-
+      Each camera needs a name, its Home Assistant entity_id and a free
+      ip_address outside your router's DHCP range.
+  interface:
+    name: Network interface (optional)
+    description: Only needed if the add-on picks the wrong one.
+  log_level:
+    name: Log level
+    description: warning logs problems only, info adds status lines.

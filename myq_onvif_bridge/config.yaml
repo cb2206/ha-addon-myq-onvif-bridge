@@ -1,0 +1,40 @@
+name: myQ ONVIF Bridge
+version: "0.1.0"
+slug: myq_onvif_bridge
+description: >-
+  Presents Home Assistant cameras, such as myQ garage cameras, to UniFi
+  Protect as separate ONVIF cameras.
+url: https://github.com/cb2206/ha-addon-myq-onvif-bridge
+stage: experimental
+arch:
+  - amd64
+  - aarch64
+startup: application
+boot: auto
+# Every camera gets its own network interface, IP address and MAC address.
+# Creating those needs the host network plus the two capabilities below. The
+# add-on gives up both, and root, before it handles any network traffic.
+host_network: true
+privileged:
+  - NET_ADMIN
+  - SYS_ADMIN
+# Used to request the camera streams and snapshots.
+homeassistant_api: true
+options:
+  username: protect
+  password: null
+  cameras: []
+  log_level: warning
+schema:
+  username: match(^[A-Za-z0-9._-]{1,32}$)
+  password: password
+  cameras:
+    - name: str
+      entity_id: match(^camera\.[a-z0-9_]+$)
+      ip_address: str
+      mac_address: str?
+      width: int(160,7680)?
+      height: int(120,4320)?
+      fps: int(1,60)?
+  interface: str?
+  log_level: list(error|warning|info|debug)
