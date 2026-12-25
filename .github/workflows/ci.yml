@@ -29,3 +29,4 @@ jobs:
       - run: docker build -t bridge myq_onvif_bridge
       - run: sudo modprobe macvlan || (sudo apt-get update && sudo apt-get install -y "linux-modules-extra-$(uname -r)" && sudo modprobe macvlan)
       - run: sudo tests/integration.sh bridge
+      - run: docker run --rm -v "$PWD/tests:/tests:ro" bridge python3 /tests/video_check.py
