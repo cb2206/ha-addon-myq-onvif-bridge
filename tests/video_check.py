@@ -56,7 +56,7 @@ async def main() -> None:
         ("127.0.0.1", 0), functools.partial(QuietHandler, directory=folder)
     )
     threading.Thread(target=web.serve_forever, daemon=True).start()
-    while not Path(folder, "live.m3u8").exists():  # noqa: ASYNC110
+    while not Path(folder, "live.m3u8").exists():  # noqa: ASYNC110, ASYNC240
         await asyncio.sleep(0.5)
 
     camera = CONFIG.cameras[0]
