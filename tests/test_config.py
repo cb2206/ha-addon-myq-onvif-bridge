@@ -19,6 +19,15 @@ def test_defaults():
     assert config.interface is None
 
 
+def test_sound_keeps_the_address_and_stream_path():
+    silent = parse(GOOD).cameras[0]
+    raw = GOOD["cameras"][0] | {"audio_entity_id": "camera.left_with_audio"}
+    sound = parse(GOOD | {"cameras": [raw]}).cameras[0]
+    assert sound.audio_entity_id == "camera.left_with_audio"
+    assert sound.path == silent.path
+    assert sound.resolve_mac("02:00:00:00:00:09") == silent.resolve_mac("02:00:00:00:00:09")
+
+
 @pytest.mark.parametrize(
     "change",
     [
@@ -34,6 +43,7 @@ def test_defaults():
                 GOOD["cameras"][0] | {"mac_address": "01:00:00:00:00:01"},
             ]
         },
+        {"cameras": [GOOD["cameras"][0] | {"audio_entity_id": "sensor.sound"}]},
     ],
 )
 def test_bad_options_are_refused(change):

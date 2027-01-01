@@ -3,6 +3,7 @@ import base64
 import datetime
 import hashlib
 import re
+from dataclasses import replace
 from xml.etree import ElementTree
 
 import aiohttp
@@ -15,6 +16,7 @@ from bridge.onvif import Authenticator, Identity, OnvifCamera
 DEVICE = "http://www.onvif.org/ver10/device/wsdl"
 MEDIA = "http://www.onvif.org/ver10/media/wsdl"
 CAMERA = Camera("Left & <Garage>", "camera.garage_left", "192.0.2.21")
+SOUND = replace(CAMERA, audio_entity_id="camera.garage_left_with_audio")
 
 
 def envelope(action, namespace=DEVICE, login=None, age=0):
@@ -41,17 +43,17 @@ def envelope(action, namespace=DEVICE, login=None, age=0):
     )
 
 
-def with_client(test):
+def with_client(test, camera=CAMERA):
     async def run():
         async def snapshot():
             return b"jpeg"
 
-        camera = OnvifCamera(
-            Identity(CAMERA, "02:00:00:00:00:01", 24),
+        server = OnvifCamera(
+            Identity(camera, "02:00:00:00:00:01", 24),
             Authenticator("protect", "correct-horse"),
             snapshot,
         )
-        async with TestClient(TestServer(camera.application())) as client:
+        async with TestClient(TestServer(server.application())) as client:
             await test(client)
 
     asyncio.run(run())
@@ -104,7 +106,8 @@ def test_http_digest_and_basic():
     with_client(check)
 
 
-def test_every_answer_is_well_formed():
+@pytest.mark.parametrize("camera", [CAMERA, SOUND])
+def test_every_answer_is_well_formed(camera):
     actions = re.findall(r"_(device|media)_(Get\w+)", " ".join(dir(OnvifCamera)))
     assert len(actions) > 15
 
@@ -117,7 +120,22 @@ def test_every_answer_is_well_formed():
             root = ElementTree.fromstring(text)
             assert root[0][0].tag.endswith(f"{action}Response")
 
-    with_client(check)
+    with_client(check, camera)
+
+
+@pytest.mark.parametrize(("camera", "sound"), [(CAMERA, False), (SOUND, True)])
+def test_profile_announces_sound(camera, sound):
+    async def check(client):
+        body = envelope("GetProfiles", MEDIA, LOGIN)
+        text = await (await client.post("/onvif/media_service", data=body)).text()
+        # The order of the parts is fixed by the ONVIF schema.
+        parts = re.findall(r"<tt:(\w+(?:Source|Encoder)Configuration) ", text)
+        video = ["VideoSourceConfiguration", "VideoEncoderConfiguration"]
+        audio = ["AudioSourceConfiguration", "AudioEncoderConfiguration"]
+        assert parts == ([video[0], audio[0], video[1], audio[1]] if sound else video)
+        assert ("<tt:SampleRate>16</tt:SampleRate>" in text) == sound
+
+    with_client(check, camera)
 
 
 def test_stream_address():

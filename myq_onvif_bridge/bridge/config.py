@@ -10,6 +10,10 @@ from dataclasses import dataclass
 OPTIONS_FILE = "/data/options.json"
 MAC_FILE = "/data/mac_addresses.json"
 
+# The sound that Protect is told about and ffmpeg produces.
+AUDIO_HZ = 16000
+AUDIO_KBPS = 32
+
 # Characters MediaMTX accepts in a password.
 _PASSWORD = re.compile(r"[A-Za-z0-9!$()*+.;<=>\[\]^_\-{}@#&]+")
 _USERNAME = re.compile(r"[A-Za-z0-9._-]{1,32}")
@@ -32,6 +36,9 @@ class Camera:
     width: int = 1280
     height: int = 720
     fps: int = 20
+    # The entity whose stream has sound. The MAC address and the stream's path
+    # still come from entity_id, so that Protect keeps the camera it knows.
+    audio_entity_id: str | None = None
 
     @property
     def path(self) -> str:
@@ -91,6 +98,9 @@ def _camera(raw: dict) -> Camera:
     entity_id = str(raw.get("entity_id") or "").strip()
     if not _ENTITY.fullmatch(entity_id):
         raise ConfigError(f"{name}: entity_id must look like camera.garage_left.")
+    audio_entity_id = str(raw.get("audio_entity_id") or "").strip() or None
+    if audio_entity_id and not _ENTITY.fullmatch(audio_entity_id):
+        raise ConfigError(f"{name}: audio_entity_id must look like camera.garage_left_with_audio.")
     try:
         ip = str(ipaddress.IPv4Address(str(raw.get("ip_address") or "").strip()))
     except ValueError:
@@ -99,7 +109,14 @@ def _camera(raw: dict) -> Camera:
     if mac and (not _MAC.fullmatch(mac) or int(mac[:2], 16) & 1):
         raise ConfigError(f"{name}: mac_address is not a valid unicast MAC address.")
     sizes = {k: int(raw[k]) for k in ("width", "height", "fps") if raw.get(k)}
-    return Camera(name=name, entity_id=entity_id, ip=ip, mac=mac, **sizes)
+    return Camera(
+        name=name,
+        entity_id=entity_id,
+        ip=ip,
+        mac=mac,
+        audio_entity_id=audio_entity_id,
+        **sizes,
+    )
 
 
 def parse(raw: dict) -> Config:
@@ -119,6 +136,7 @@ def parse(raw: dict) -> Config:
         ("name", [c.name for c in cameras]),
         ("ip_address", [c.ip for c in cameras]),
         ("entity_id", [c.entity_id for c in cameras]),
+        ("audio_entity_id", [c.audio_entity_id for c in cameras if c.audio_entity_id]),
         ("mac_address", [c.mac for c in cameras if c.mac]),
     ):
         if len(set(values)) != len(values):

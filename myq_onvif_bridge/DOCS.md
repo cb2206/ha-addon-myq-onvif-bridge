@@ -44,6 +44,34 @@ that can stream H.264 video.
 If Protect is in a different network, allow it to reach the cameras' addresses
 on TCP ports 80 and 554.
 
+## Sound
+
+The MyQ integration offers sound through a second entity that is switched off at
+first. It calls this experimental.
+
+1. In Home Assistant, open the opener's device page, expand the disabled
+   entities and enable **Camera with audio**. Check that its live view has
+   sound.
+2. Add that entity's ID to the camera in this add-on. Leave `entity_id` as it is, because the
+   camera's MAC address and stream address depend on it:
+
+   ```yaml
+   - name: Garage Left
+     entity_id: camera.garage_left
+     audio_entity_id: camera.garage_left_camera_with_audio
+     ip_address: 192.168.1.21
+   ```
+
+3. Restart the add-on. If Protect had already adopted the camera and stays
+   silent, remove the camera there and adopt it again: Protect may only look for
+   sound during adoption.
+
+If the stream with sound keeps failing, the add-on carries on without sound and
+tries the sound again after an hour.
+
+Recording sound may need the consent of the people who are recorded. Check the
+rules where you live.
+
 ## Options
 
 | Option | Meaning |
@@ -51,6 +79,7 @@ on TCP ports 80 and 554.
 | `username`, `password` | Login for Protect. At least 8 characters: letters, digits and `!$()*+.;<=>[]^_-{}@#&`. |
 | `cameras` › `name` | Name shown in Protect. |
 | `cameras` › `entity_id` | The Home Assistant camera, such as `camera.garage_left`. |
+| `cameras` › `audio_entity_id` | Optional. The entity whose stream has sound. See [Sound](#sound). |
 | `cameras` › `ip_address` | Free address for this camera. |
 | `cameras` › `mac_address` | Optional. By default a MAC address is generated once and kept. |
 | `cameras` › `width`, `height`, `fps` | Optional. What Protect is told about the video. Default 1280 × 720 at 20 fps. |
@@ -86,7 +115,7 @@ permission can use the rest of the API too.
   record continuously, so the cameras use Wi-Fi all the time. Do not use it
   with battery-powered cameras.
 - **Delay.** Video reaches Protect several seconds late.
-- **No audio.**
+- **Sound is optional and one-way.** See [Sound](#sound).
 - After an interruption the add-on waits 5 seconds before it tries again, and
   up to 2 minutes if the camera stays away.
 

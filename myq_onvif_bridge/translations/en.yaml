@@ -11,7 +11,8 @@ configuration:
     name: Cameras
     description: >-
       Each camera needs a name, its Home Assistant entity_id and a free
-      ip_address outside your router's DHCP range.
+      ip_address outside your router's DHCP range. For sound, also set
+      audio_entity_id to the entity whose stream has sound.
   interface:
     name: Network interface (optional)
     description: Only needed if the add-on picks the wrong one.

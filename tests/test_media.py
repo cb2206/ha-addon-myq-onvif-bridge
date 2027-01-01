@@ -1,4 +1,5 @@
 import asyncio
+from dataclasses import replace
 
 from bridge.config import Camera, parse
 from bridge.homeassistant import HomeAssistantError
@@ -38,6 +39,29 @@ def test_retries_slow_down():
 
     asyncio.run(run())
     assert delays == [5, 10, 20, 40, 80, 120, 120]
+
+
+def test_video_goes_on_without_sound():
+    asked = []
+
+    class NoSound(FakeHomeAssistant):
+        async def stream_url(self, entity_id):
+            asked.append(entity_id.removeprefix("camera."))
+            raise HomeAssistantError("offline")
+
+    async def sleep(seconds):
+        if len(asked) == 6:
+            raise asyncio.CancelledError
+
+    async def run():
+        camera = replace(CAMERA, audio_entity_id="camera.sound")
+        try:
+            await CameraFeed(camera, NoSound(), "rtsp://x", sleep=sleep).run()
+        except asyncio.CancelledError:
+            pass
+
+    asyncio.run(run())
+    assert asked == ["sound", "sound", "sound", "left", "sound", "left"]
 
 
 def test_snapshots_are_shared():

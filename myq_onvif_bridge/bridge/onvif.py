@@ -17,7 +17,7 @@ from xml.sax.saxutils import escape
 from aiohttp import web
 
 from . import __version__
-from .config import Camera, device_uuid
+from .config import AUDIO_HZ, AUDIO_KBPS, Camera, device_uuid
 
 _SOAP = "http://www.w3.org/2003/05/soap-envelope"
 _DEVICE = "http://www.onvif.org/ver10/device/wsdl"
@@ -27,6 +27,11 @@ _WSU = "http://docs.oasis-open.org/wss/2004/01/oasis-200401-wss-wssecurity-utili
 _REALM = "myq-onvif-bridge"
 _MAX_CLOCK_SKEW = 600
 _NONCE_LIFETIME = 300
+_NO_MULTICAST = (
+    "<tt:Multicast><tt:Address><tt:Type>IPv4</tt:Type>"
+    "<tt:IPv4Address>0.0.0.0</tt:IPv4Address></tt:Address><tt:Port>0</tt:Port>"
+    "<tt:TTL>0</tt:TTL><tt:AutoStart>false</tt:AutoStart></tt:Multicast>"
+)
 # ONVIF lets clients call these before they log in.
 _PUBLIC = {"GetSystemDateAndTime", "GetCapabilities", "GetServices", "GetServiceCapabilities"}
 
@@ -328,9 +333,7 @@ class OnvifCamera:
             "<tt:EncodingInterval>1</tt:EncodingInterval><tt:BitrateLimit>2048</tt:BitrateLimit>"
             f"</tt:RateControl><tt:H264><tt:GovLength>{fps * 2}</tt:GovLength>"
             "<tt:H264Profile>Main</tt:H264Profile></tt:H264>"
-            "<tt:Multicast><tt:Address><tt:Type>IPv4</tt:Type>"
-            "<tt:IPv4Address>0.0.0.0</tt:IPv4Address></tt:Address><tt:Port>0</tt:Port>"
-            "<tt:TTL>0</tt:TTL><tt:AutoStart>false</tt:AutoStart></tt:Multicast>"
+            f"{_NO_MULTICAST}"
             f"<tt:SessionTimeout>PT60S</tt:SessionTimeout></{tag}>"
         )
 
@@ -338,7 +341,29 @@ class OnvifCamera:
         return (
             f'<trt:{tag} token="main" fixed="true"><tt:Name>Main</tt:Name>'
             f"{self._source_configuration('tt:VideoSourceConfiguration')}"
-            f"{self._encoder_configuration('tt:VideoEncoderConfiguration')}</trt:{tag}>"
+            f"{self._audio_source_configuration('tt:AudioSourceConfiguration')}"
+            f"{self._encoder_configuration('tt:VideoEncoderConfiguration')}"
+            f"{self._audio_encoder_configuration('tt:AudioEncoderConfiguration')}</trt:{tag}>"
+        )
+
+    def _audio_source_configuration(self, tag: str) -> str:
+        if not self._id.camera.audio_entity_id:
+            return ""
+        return (
+            f'<{tag} token="audio_source_config"><tt:Name>Audio source</tt:Name>'
+            f"<tt:UseCount>1</tt:UseCount><tt:SourceToken>audio_source</tt:SourceToken></{tag}>"
+        )
+
+    def _audio_encoder_configuration(self, tag: str) -> str:
+        if not self._id.camera.audio_entity_id:
+            return ""
+        return (
+            f'<{tag} token="audio_encoder_config"><tt:Name>Audio encoder</tt:Name>'
+            "<tt:UseCount>1</tt:UseCount><tt:Encoding>AAC</tt:Encoding>"
+            f"<tt:Bitrate>{AUDIO_KBPS}</tt:Bitrate>"
+            # ONVIF gives the sample rate in kHz.
+            f"<tt:SampleRate>{AUDIO_HZ // 1000}</tt:SampleRate>{_NO_MULTICAST}"
+            f"<tt:SessionTimeout>PT60S</tt:SessionTimeout></{tag}>"
         )
 
     @staticmethod
@@ -406,6 +431,56 @@ class OnvifCamera:
             f"{span('FrameRateRange', fps, fps)}{span('EncodingIntervalRange', 1, 1)}"
             "<tt:H264ProfilesSupported>Main</tt:H264ProfilesSupported></tt:H264>"
             "</trt:Options></trt:GetVideoEncoderConfigurationOptionsResponse>"
+        )
+
+    def _media_GetAudioSources(self, _: ElementTree.Element) -> str:
+        source = (
+            '<trt:AudioSources token="audio_source"><tt:Channels>1</tt:Channels></trt:AudioSources>'
+            if self._id.camera.audio_entity_id
+            else ""
+        )
+        return f"<trt:GetAudioSourcesResponse>{source}</trt:GetAudioSourcesResponse>"
+
+    def _media_GetAudioSourceConfigurations(self, _: ElementTree.Element) -> str:
+        return (
+            "<trt:GetAudioSourceConfigurationsResponse>"
+            f"{self._audio_source_configuration('trt:Configurations')}"
+            "</trt:GetAudioSourceConfigurationsResponse>"
+        )
+
+    def _media_GetAudioSourceConfiguration(self, _: ElementTree.Element) -> str:
+        return (
+            "<trt:GetAudioSourceConfigurationResponse>"
+            f"{self._audio_source_configuration('trt:Configuration')}"
+            "</trt:GetAudioSourceConfigurationResponse>"
+        )
+
+    def _media_GetAudioEncoderConfiguration(self, _: ElementTree.Element) -> str:
+        return (
+            "<trt:GetAudioEncoderConfigurationResponse>"
+            f"{self._audio_encoder_configuration('trt:Configuration')}"
+            "</trt:GetAudioEncoderConfigurationResponse>"
+        )
+
+    def _media_GetAudioEncoderConfigurations(self, _: ElementTree.Element) -> str:
+        return (
+            "<trt:GetAudioEncoderConfigurationsResponse>"
+            f"{self._audio_encoder_configuration('trt:Configurations')}"
+            "</trt:GetAudioEncoderConfigurationsResponse>"
+        )
+
+    def _media_GetAudioEncoderConfigurationOptions(self, _: ElementTree.Element) -> str:
+        options = (
+            "<tt:Options><tt:Encoding>AAC</tt:Encoding>"
+            f"<tt:BitrateList><tt:Items>{AUDIO_KBPS}</tt:Items></tt:BitrateList>"
+            f"<tt:SampleRateList><tt:Items>{AUDIO_HZ // 1000}</tt:Items></tt:SampleRateList>"
+            "</tt:Options>"
+            if self._id.camera.audio_entity_id
+            else ""
+        )
+        return (
+            f"<trt:GetAudioEncoderConfigurationOptionsResponse><trt:Options>{options}"
+            "</trt:Options></trt:GetAudioEncoderConfigurationOptionsResponse>"
         )
 
     def _media_GetStreamUri(self, _: ElementTree.Element) -> str:

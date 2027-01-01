@@ -11,7 +11,7 @@ import tempfile
 import time
 from collections.abc import Awaitable, Callable
 
-from .config import Camera, Config
+from .config import AUDIO_HZ, AUDIO_KBPS, Camera, Config
 from .homeassistant import HomeAssistant, HomeAssistantError
 
 _PUBLISHER = "bridge-publisher"
@@ -20,6 +20,8 @@ _START_SECONDS = 60
 _HEALTHY_SECONDS = 60
 _RETRY_MIN = 5
 _RETRY_MAX = 120
+_SOUND_TRIES = 3
+_SILENT_SECONDS = 3600
 _SUMMARY_SECONDS = 300
 _SNAPSHOT_SECONDS = 30
 
@@ -161,33 +163,53 @@ class CameraFeed:
 
     async def run(self) -> None:
         """Start the stream, and start it again whenever it ends."""
-        delay = _RETRY_MIN
+        delay, failures = _RETRY_MIN, 0
         while True:
             started = time.monotonic()
+            # If the stream with sound keeps failing, try the one without in between.
+            sound = self._camera.audio_entity_id is not None
+            silent = sound and failures >= _SOUND_TRIES and (failures - _SOUND_TRIES) % 2 == 0
+            if silent:
+                log.warning("%s: trying the video without sound", self._camera.name)
+            entity_id = self._camera.audio_entity_id if sound and not silent else None
             try:
-                reason = await self._play(await self._ha.stream_url(self._camera.entity_id))
+                url = await self._ha.stream_url(entity_id or self._camera.entity_id)
+                reason = await self._play(url, _SILENT_SECONDS if silent else None)
             except HomeAssistantError as err:
                 reason = str(err)
             if time.monotonic() - started > _HEALTHY_SECONDS + _START_SECONDS:
-                delay = _RETRY_MIN
+                delay, failures = _RETRY_MIN, 0
+            else:
+                failures += 1
             self._report_down(reason)
             # Every start goes through the camera vendor's cloud, so do not hurry.
             await self._sleep(delay)
             delay = min(delay * 2, _RETRY_MAX)
 
     def _command(self, url: str) -> list[str]:
+        audio = ["-an"]
+        if self._camera.audio_entity_id:
+            # The "?" keeps the video going if the stream has no sound after all.
+            audio = [
+                *("-map", "0:a:0?", "-c:a", "aac", "-af", "aresample=async=1"),
+                # Do not hold back the video for long when the sound has a gap.
+                *("-max_interleave_delta", "1000000"),
+                *("-ar", str(AUDIO_HZ), "-ac", "1", "-b:a", f"{AUDIO_KBPS}k"),
+            ]
         return [
             *("ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "warning"),
             *("-progress", "pipe:1", "-stats_period", "2"),
             *("-headers", f"Authorization: Bearer {self._ha.token}\r\n"),
             # HLS arrives in bursts of a few seconds; -re evens them out.
             *("-rw_timeout", "20000000", "-re", "-i", url),
-            *("-map", "0:v:0", "-c:v", "copy", "-an"),
+            *("-map", "0:v:0", "-c:v", "copy"),
+            *audio,
             *("-f", "rtsp", "-rtsp_transport", "tcp", self._publish_url),
         ]
 
-    async def _play(self, url: str) -> str:
-        """Run ffmpeg until the video ends, and return why it ended."""
+    async def _play(self, url: str, seconds: float | None = None) -> str:
+        """Run ffmpeg until the video ends or the time is up, and return why it ended."""
+        started = time.monotonic()
         process = await asyncio.create_subprocess_exec(
             *self._command(url),
             stdout=asyncio.subprocess.PIPE,
@@ -209,6 +231,8 @@ class CameraFeed:
                 if key == "frame" and value.strip().isdecimal() and int(value) > frames:
                     frames, last_change, limit = int(value), time.monotonic(), _STALL_SECONDS
                     self._report_up()
+                if seconds and time.monotonic() - started > seconds:
+                    return "restarting to try the sound again"
                 if time.monotonic() - last_change > limit:
                     return f"no new video for {limit} seconds"
             await process.wait()

@@ -29,7 +29,7 @@ flowchart LR
 - **Separate cameras.** Each camera gets its own IP and MAC address, because
   Protect tells cameras apart by MAC address. This also avoids port conflicts
   with other add-ons.
-- **No re-encoding.** Video is passed through as it is, so the load is low.
+- **No video re-encoding.** Video is passed through as it is, so the load is low.
 - **Recovers by itself** after camera dropouts and Home Assistant restarts.
 - **No myQ login needed.** The MyQ integration keeps handling your account.
 
@@ -83,7 +83,9 @@ root and all capabilities before it accepts any connection.
 
 ## Limits
 
-- Video only, no audio.
+- Sound is optional, and off at first. It needs the MyQ integration's
+  experimental **Camera with audio** entity.
+  [How to turn it on](myq_onvif_bridge/DOCS.md#sound).
 - Protect shows the video several seconds late.
 - Opening a camera in the myQ app can interrupt the recording.
 - The stream runs all the time, so do not use it with battery-powered cameras.

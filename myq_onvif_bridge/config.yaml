@@ -1,5 +1,5 @@
 name: myQ ONVIF Bridge
-version: "0.1.0"
+version: "0.2.0"
 slug: myq_onvif_bridge
 description: >-
   Presents Home Assistant cameras, such as myQ garage cameras, to UniFi
@@ -31,6 +31,7 @@ schema:
   cameras:
     - name: str
       entity_id: match(^camera\.[a-z0-9_]+$)
+      audio_entity_id: match(^camera\.[a-z0-9_]+$)?
       ip_address: str
       mac_address: str?
       width: int(160,7680)?
